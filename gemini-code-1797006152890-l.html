@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gastos personales · Notion</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#faf9f5; --card:#fff; --line:#e5e2d9; --fg:#1e1d1b; --mut:#66645f; --acc:#c96442; --alt:#5b7fa6; --ok:#2f6f44; }
+  *, *::before, *::after { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); font-size:14px; }
+  .wrap { max-width:1180px; margin:0 auto; padding:18px; display:flex; flex-direction:column; gap:14px; }
+  .top { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:flex-end; }
+  h1 { margin:0; font-family:Georgia,serif; font-weight:400; font-size:26px; }
+  h2 { margin:0 0 8px; font-size:15px; font-weight:600; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  input, select, button { font:inherit; font-size:13px; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--fg); }
+  button { cursor:pointer; }
+  button.pri { background:var(--fg); color:#fff; border-color:var(--fg); }
+  button.on { background:#efeae0; border-color:var(--fg); font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; min-width:0; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; }
+  .kpi .v { font-family:Georgia,serif; font-size:22px; margin-top:4px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); overflow-x:auto; }
+  .tab { background:none; border:none; border-bottom:2px solid transparent; border-radius:0; padding:8px 12px; color:var(--mut); white-space:nowrap; }
+  .tab.active { color:var(--fg); border-bottom-color:var(--fg); font-weight:600; }
+  .pane { display:none; flex-direction:column; gap:14px; }
+  .pane.active { display:flex; }
+  .mut { color:var(--mut); font-size:12px; }
+  .msg { padding:9px 12px; border-radius:8px; font-size:13px; }
+  .msg.err { background:#fdecea; color:#8f2419; }
+  .msg.ok { background:#eaf6ee; color:var(--ok); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:7px 8px; border-bottom:1px solid var(--line); text-align:left; font-size:13px; vertical-align:top; }
+  th { color:var(--mut); font-size:12px; font-weight:600; white-space:nowrap; }
+  th.n, td.n { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  td.c { max-width:290px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tw { overflow-x:auto; }
+  .ch { position:relative; height:250px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Gastos personales · Notion</h1>
+      <div class="mut" id="status">Listo para sincronizar con tu Worker.</div>
+    </div>
+    <div class="row">
+      <label class="mut">Año <select id="anio"><option value="todos">Todos</option><option>2024</option><option>2025</option><option selected>2026</option></select></label>
+      <button class="pri" id="btnSync">Actualizar desde Notion</button>
+      <button id="btnTest">Probar conexión</button>
+    </div>
+  </div>
+
+  <div class="card row">
+    <input id="workerUrl" value="https://sparkling-wind-33c7.ccodjambassisdeleon.workers.dev" placeholder="URL del Worker" style="flex:1 1 320px">
+    <input id="dbId" value="cf190aff48ac832286020183a1ff541b" placeholder="Database ID" style="width:270px">
+    <button id="btnSave">Guardar config</button>
+  </div>
+
+  <div id="msg"></div>
+
+  <div class="row">
+    <button id="btnZona">Mi zona</button>
+    <button id="btnClear">Quitar filtros</button>
+    <input id="q" placeholder="Buscar comercio, modalidad o vehículo" style="flex:1 1 220px">
+    <label class="mut">Desde <input type="date" id="desde"></label>
+    <label class="mut">Hasta <input type="date" id="hasta"></label>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-p="resumen">Resumen</button>
+    <button class="tab" data-p="balance">Ingresos y gastos</button>
+    <button class="tab" data-p="ingresos">Ingresos</button>
+    <button class="tab" data-p="comb">Combustible</button>
+    <button class="tab" data-p="cobrar">Por cobrar</button>
+  </nav>
+
+  <section class="pane active" id="p-resumen">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="card"><h2>Movimientos por mes</h2><div class="ch"><canvas id="chMes"></canvas></div></div>
+      <div class="card"><h2>Por modalidad</h2><div class="ch"><canvas id="chCat"></canvas></div></div>
+    </div>
+    <div class="card">
+      <h2>Movimientos</h2>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Fecha</th><th>Nombre</th><th>Modalidad</th><th>Vehículo</th><th>Estado</th><th class="n">Monto</th></tr></thead>
+          <tbody id="tbMov"><tr><td colspan="6" class="mut">Pulsa "Actualizar desde Notion".</td></tr></tbody>
+        </table>
+      </div>
+      <div class="row" style="margin
